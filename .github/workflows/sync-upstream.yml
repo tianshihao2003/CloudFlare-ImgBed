@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_breaking_update:
-        description: "I have reviewed any compatibility update notice and agree to apply it if present / 我已阅读可能存在的兼容性更新公告，并同意在有此类更新时应用"
+        description: "I have reviewed any compatibility update notice and agree to apply it if present / 鎴戝凡闃呰鍙兘瀛樺湪鐨勫吋瀹规€ф洿鏂板叕鍛婏紝骞跺悓鎰忓湪鏈夋绫绘洿鏂版椂搴旂敤"
         required: true
         default: false
         type: boolean
@@ -45,13 +45,28 @@ jobs:
       - name: Sync upstream changes
         id: sync
         if: steps.breaking_guard.outputs.blocked != 'true'
-        uses: aormsby/Fork-Sync-With-Upstream-action@v3.4
-        with:
-          upstream_sync_repo: MarSeventh/CloudFlare-ImgBed
-          upstream_sync_branch: main
-          target_sync_branch: main
-          target_repo_token: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
-          test_mode: false
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Merge only the revision fetched and checked by the breaking update guard.
+          upstream_ref=refs/remotes/cloudflare-imgbed-upstream/main
+          if git merge-base --is-ancestor "$upstream_ref" HEAD; then
+            echo "Fork is already up to date."
+            exit 0
+          fi
+
+          git config user.name "GH Action - Upstream Sync"
+          git config user.email "action@github.com"
+          git log --oneline "HEAD..$upstream_ref"
+
+          if ! git merge --no-edit "$upstream_ref"; then
+            echo "::error::Upstream merge failed. Check the Git output above and resolve any conflicts before retrying."
+            git merge --abort || true
+            exit 1
+          fi
+
+          git push origin HEAD:main
 
       - name: Complete breaking update notices
         if: steps.sync.outcome == 'success'
@@ -69,16 +84,16 @@ jobs:
         if: failure() && steps.sync.outcome == 'failure'
         run: |
           {
-            echo "## ⚠️ 上游同步未完成 / Upstream synchronization did not complete"
+            echo "## 鈿狅笍 涓婃父鍚屾鏈畬鎴?/ Upstream synchronization did not complete"
             echo
-            echo "上游同步步骤未能完成。若上游近期修改了 workflow 文件，GitHub 可能会暂停包含 workflow 变更的自动同步；也可能是当前 Fork 的 Actions 权限或同步权限发生了变化。"
+            echo "涓婃父鍚屾姝ラ鏈兘瀹屾垚銆傝嫢涓婃父杩戞湡淇敼浜?workflow 鏂囦欢锛孏itHub 鍙兘浼氭殏鍋滃寘鍚?workflow 鍙樻洿鐨勮嚜鍔ㄥ悓姝ワ紱涔熷彲鑳芥槸褰撳墠 Fork 鐨?Actions 鏉冮檺鎴栧悓姝ユ潈闄愬彂鐢熶簡鍙樺寲銆?
             echo
             echo "The upstream synchronization step could not be completed. If the upstream workflow files changed recently, GitHub may pause automatic synchronization that includes workflow changes. The issue may also be related to Actions or synchronization permissions in this fork."
             echo
-            echo "建议先在 GitHub 页面手动执行一次 **Sync fork**，确认 Actions 具有读写权限后，再重新运行本工作流。"
+            echo "寤鸿鍏堝湪 GitHub 椤甸潰鎵嬪姩鎵ц涓€娆?**Sync fork**锛岀‘璁?Actions 鍏锋湁璇诲啓鏉冮檺鍚庯紝鍐嶉噸鏂拌繍琛屾湰宸ヤ綔娴併€?
             echo
             echo "Please manually use **Sync fork** on GitHub, confirm that Actions has read and write permissions, and then rerun this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "[Error] 上游同步未能完成。若上游近期修改了 workflow 文件，请先在 GitHub 页面手动执行一次 Sync Fork，然后重新运行本工作流。"
+          echo "[Error] 涓婃父鍚屾鏈兘瀹屾垚銆傝嫢涓婃父杩戞湡淇敼浜?workflow 鏂囦欢锛岃鍏堝湪 GitHub 椤甸潰鎵嬪姩鎵ц涓€娆?Sync Fork锛岀劧鍚庨噸鏂拌繍琛屾湰宸ヤ綔娴併€?
           echo "[Error] The upstream sync could not be completed. If the upstream workflow files changed recently, manually run Sync Fork on GitHub and then rerun this workflow."
           exit 1
