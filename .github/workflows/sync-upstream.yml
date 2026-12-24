@@ -32,6 +32,8 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # Fork customization: use PAT so pushes that touch workflow files are allowed.
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Check breaking update policy
         id: breaking_guard
